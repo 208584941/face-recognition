@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FaceRecog · 人脸识别系统</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+        /* ============================================================
+               RESET & BASE
+            ============================================================ */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Inter', 'Noto Sans SC', -apple-system, sans-serif;
+            background: #0b1120;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 32px 16px;
+            color: #e2e8f0;
+            background-image: radial-gradient(ellipse 80% 60% at 50% -20%, rgba(59,130,246,0.08), transparent),
+                              radial-gradient(ellipse 60% 40% at 80% 100%, rgba(99,102,241,0.06), transparent);
+            background-attachment: fixed;
+        }
+
+        /* ============================================================
+               CONTAINER — Glassmorphism
+            ============================================================ */
+        .container {
+            width: 100%;
+            max-width: 860px;
+            background: rgba(255,255,255,0.035);
+            backdrop-filter: blur(32px);
+            -webkit-backdrop-filter: blur(32px);
+            border: 1px solid rgba(255,255,255,0.07);
+            border-radius: 24px;
+            box-shadow: 0 24px 80px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.06);
+            padding: 40px 44px 48px;
+            transition: box-shadow 0.3s;
+        }
+
+        /* ============================================================
+               HEADER
+            ============================================================ */
+        .header {
+            text-align: center;
+            margin-bottom: 34px;
+        }
+        .header .logo {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .header .logo-icon {
+            width: 36px; height: 36px;
+            background: linear-gradient(135deg, #3b82f6, #6366f1);
+            border-radius: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            box-shadow: 0 4px 16px rgba(59,130,246,0.3);
+        }
+        .header h1 {
+            font-size: 26px;
+            font-weight: 700;
+            background: linear-gradient(135deg, #f0f4ff, #94a3b8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: 0.5px;
+        }
+        .header p {
+            font-size: 14px;
+            color: #64748b;
+            margin-top: 6px;
+            letter-spacing: 0.3px;
+        }
+
+        /* ============================================================
+               MODEL STATUS
+            ============================================================ */
+        .model-status {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 26px;
+            padding: 10px 20px;
+            border-radius: 12px;
+            background: rgba(255,255,255,0.04);
+            font-size: 13px;
+            color: #94a3b8;
+            border: 1px solid rgba(255,255,255,0.06);
+        }
+        .model-status .dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: #475569;
+            flex-shrink: 0;
+            transition: all 0.4s;
+        }
+        .model-status .dot.pulse {
+            background: #fbbf24;
+            box-shadow: 0 0 8px #fbbf2466;
+            animation: pulse 1.2s ease-in-out infinite;
+        }
+        .model-status .dot.ready {
+            background: #22c55e;
+            box-shadow: 0 0 8px #22c55e44;
+        }
+        .model-status .dot.error {
+            background: #ef4444;
+            box-shadow: 0 0 8px #ef444444;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.6; transform: scale(1); }
+            50%      { opacity: 1;   transform: scale(1.3); }
+        }
+
+        /* ============================================================
+               UPLOAD AREA
+            ============================================================ */
+        .upload-area {
+            position: relative;
+            border: 2px dashed rgba(59,130,246,0.30);
+            border-radius: 20px;
+            background: rgba(59,130,246,0.04);
+            cursor: pointer;
+            transition: all 0.35s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 280px;
+            padding: 20px;
+            overflow: hidden;
+        }
+        .upload-area::before {
+            content: '';
+            position: absolute;
+            inset: -1px;
+            border-radius: 20px;
+            background: conic-gradient(from 0deg, transparent, rgba(59,130,246,0.08), transparent, rgba(99,102,241,0.08), transparent);
+            opacity: 0;
+            transition: opacity 0.6s;
+            pointer-events: none;
+        }
+        .upload-area:hover::before { opacity: 1; }
+        .upload-area:hover {
+            border-color: rgba(59,130,246,0.5);
+            background: rgba(59,130,246,0.07);
+        }
+        .upload-area.dragover {
+            border-color: #3b82f6;
+            background: rgba(59,130,246,0.12);
+            transform: scale(1.008);
+            box-shadow: 0 0 40px rgba(59,130,246,0.10);
+        }
+        .upload-area.has-image {
+            border-style: solid;
+            border-color: rgba(255,255,255,0.08);
+            background: transparent;
+            cursor: default;
+            padding: 0;
+            min-height: auto;
+        }
+        .upload-area.has-image::before { display: none; }
+        .upload-area.has-image:hover {
+            border-color: rgba(59,130,246,0.35);
+            background: transparent;
+        }
+
+        /* Placeholder */
+        .upload-placeholder {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            user-select: none;
+            pointer-events: none;
+            position: relative;
+            z-index: 1;
+        }
+        .upload-placeholder .plus-ring {
+            width: 72px; height: 72px;
+            border-radius: 50%;
+            background: rgba(59,130,246,0.10);
+            border: 2px solid rgba(59,130,246,0.20);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.35s;
+        }
+        .upload-placeholder .plus-ring svg {
+            width: 32px; height: 32px;
+            stroke: #3b82f6;
+            stroke-width: 2;
+            fill: none;
+            transition: stroke 0.35s, transform 0.35s;
+        }
+        .upload-area:hover .upload-placeholder .plus-ring {
+            background: rgba(59,130,246,0.18);
+            border-color: rgba(59,130,246,0.40);
+            transform: scale(1.06);
+        }
+        .upload-area:hover .upload-placeholder .plus-ring svg {
+            transform: rotate(90deg);
+        }
+        .upload-placeholder .hint {
+            font-size: 15px;
+            color: #94a3b8;
+            font-weight: 500;
+        }
+        .upload-placeholder .sub-hint {
+            font-size: 12px;
+            color: #64748b;
+        }
+        .upload-area.has-image .upload-placeholder { display: none; }
+
+        /* Image container */
+        .image-container {
+            display: none;
+            position: relative;
+            width: 100%;
+            line-height: 0;
+        }
+        .image-container img {
+            display: block;
+            width: 100%;
+            height: auto;
+            border-radius: 16px;
+        }
+        .image-container canvas {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            border-radius: 16px;
+        }
+        .upload-area.has-image .image-container { display: block; }
+
+        /* Re-select button */
+        .reselect-btn {
+            display: none;
+            position: absolute;
+            top: 14px; right: 14px;
+            z-index: 10;
+            padding: 7px 16px;
+            font-size: 13px;
+            font-family: inherit;
+            border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 10px;
+            background: rgba(0,0,0,0.60);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            color: #e2e8f0;
+            cursor: pointer;
+            transition: all 0.25s;
+            pointer-events: auto;
+            user-select: none;
+        }
+        .reselect-btn:hover {
+            background: rgba(59,130,246,0.25);
+            border-color: rgba(59,130,246,0.30);
+        }
+        .upload-area.has-image .reselect-btn { display: block; }
+
+        /* ============================================================
+               STATUS / INFO
+            ============================================================ */
+        .detect-status {
+            text-align: center;
+            margin-top: 18px;
+            font-size: 14px;
+            color: #64748b;
+            min-height: 22px;
+            transition: color 0.3s;
+        }
+        .detect-status .highlight {
+            color: #60a5fa;
+            font-weight: 600;
+        }
+        .detect-status .success {
+            color: #4ade80;
+        }
+
+        /* ============================================================
+               RESULTS PANEL
+            ============================================================ */
+        .results-panel {
+            display: none;
+            margin-top: 28px;
+            padding-top: 24px;
+            border-top: 1px solid rgba(255,255,255,0.06);
+        }
+        .results-panel.visible { display: block; }
+
+        .results-panel .panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+        .results-panel .panel-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: #cbd5e1;
+        }
+        .results-panel .panel-count {
+            font-size: 13px;
+            color: #64748b;
+            background: rgba(255,255,255,0.05);
+            padding: 2px 12px;
+            border-radius: 20px;
+        }
+
+        .results-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .result-card {
+            flex: 1 1 185px;
+            min-width: 145px;
+            padding: 16px 18px;
+            border-radius: 14px;
+            background: rgba(255,255,255,0.035);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-left: 4px solid #475569;
+            transition: background 0.25s, transform 0.2s;
+        }
+        .result-card:hover {
+            background: rgba(255,255,255,0.06);
+            transform: translateY(-2px);
+        }
+        .result-card .card-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 600;
+            font-size: 14px;
+            color: #e2e8f0;
+            margin-bottom: 10px;
+        }
+        .result-card .card-header .color-dot {
+            width: 10px; height: 10px;
+            border-radius: 3px;
+            flex-shrink: 0;
+        }
+        .result-card .card-detail {
+            font-size: 13px;
+            color: #94a3b8;
+            line-height: 1.9;
+        }
+        .result-card .card-detail strong {
+            color: #cbd5e1;
+            font-weight: 500;
+        }
+
+        /* No-face */
+        .no-face-msg {
+            display: none;
+            text-align: center;
+            padding: 28px 20px;
+            color: #64748b;
+            font-size: 14px;
+        }
+        .no-face-msg.visible { display: block; }
+
+        /* ============================================================
+               FOOTER
+            ============================================================ */
+        .footer {
+            text-align: center;
+            margin-top: 32px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255,255,255,0.04);
+            font-size: 12px;
+            color: #475569;
+        }
+        .footer a {
+            color: #60a5fa;
+            text-decoration: none;
+        }
+        .footer a:hover { text-decoration: underline; }
+
+        /* ============================================================
+               RESPONSIVE
+            ============================================================ */
+        @media (max-width: 600px) {
+            .container { padding: 24px 16px; border-radius: 18px; }
+            .upload-area { min-height: 200px; }
+            .result-card { flex: 1 1 100%; }
+            .header h1 { font-size: 21px; }
+        }
+
+        /* ============================================================
+               UTILITY
+            ============================================================ */
+        #fileInput { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- Header -->
+    <div class="header">
+        <div class="logo">
+            <span class="logo-icon">👁</span>
+            <h1>FaceRecog</h1>
+        </div>
+        <p>上传照片 · AI 自动检测并标注人脸信息</p>
+    </div>
+
+    <!-- Model status -->
+    <div class="model-status" id="modelStatus">
+        <span class="dot pulse" id="modelDot"></span>
+        <span id="modelText">正在加载 AI 模型，请稍候…</span>
+    </div>
+
+    <!-- Upload area -->
+    <div class="upload-area" id="uploadArea">
+        <input type="file" id="fileInput" accept="image/*" />
+
+        <div class="upload-placeholder">
+            <div class="plus-ring">
+                <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+            </div>
+            <span class="hint">点击或拖拽上传图片</span>
+            <span class="sub-hint">JPG · PNG · WebP</span>
+        </div>
+
+        <div class="image-container" id="imageContainer">
+            <img id="previewImg" src="" alt="Preview" />
+            <canvas id="overlayCanvas"></canvas>
+            <button class="reselect-btn" id="reselectBtn">🔄 重新选择</button>
+        </div>
+    </div>
+
+    <!-- Status -->
+    <div class="detect-status" id="detectStatus"></div>
+
+    <!-- Results -->
+    <div class="results-panel" id="resultsPanel">
+        <div class="panel-header">
+            <span class="panel-title">📋 检测结果</span>
+            <span class="panel-count" id="resultCount">0 张人脸</span>
+        </div>
+        <div class="results-grid" id="resultsGrid"></div>
+        <div class="no-face-msg" id="noFaceMsg">未检测到人脸，请尝试其他图片</div>
+    </div>
+
+    <div class="footer">
+        Powered by face-api.js · 本地处理，图片不上传服务器
+    </div>
+</div>
+
+<!-- ==================== Face-API + App ==================== -->
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<script>
+(function() {
+    'use strict';
+
+    /* ── Config ── */
+    const MODEL_URL = 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights';
+    const COLORS = [
+        '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4',
+        '#FFEAA7', '#DDA0DD', '#FF8C42', '#98D8C8',
+        '#F7A072', '#A29BFE', '#FD79A8', '#00CEC9'
+    ];
+    const DETECT_OPTIONS = new faceapi.TinyFaceDetectorOptions({
+        inputSize: 320,
+        scoreThreshold: 0.5
+    });
+    const EXPR_EMOJI = {
+        happy:     '😊 开心',
+        sad:       '😢 难过',
+        angry:     '😠 生气',
+        fearful:   '😨 害怕',
+        surprised: '😲 惊讶',
+        disgusted: '🤢 厌恶',
+        neutral:   '😐 中性'
+    };
+    const EXPR_ORDER = ['happy','sad','angry','fearful','surprised','disgusted','neutral'];
+
+    /* ── DOM refs ── */
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => document.querySelectorAll(s);
+    const fileInput      = $('#fileInput');
+    const uploadArea     = $('#uploadArea');
+    const previewImg     = $('#previewImg');
+    const overlayCanvas  = $('#overlayCanvas');
+    const reselectBtn    = $('#reselectBtn');
+    const modelDot       = $('#modelDot');
+    const modelText      = $('#modelText');
+    const detectStatus   = $('#detectStatus');
+    const resultsPanel   = $('#resultsPanel');
+    const resultsGrid    = $('#resultsGrid');
+    const resultCount    = $('#resultCount');
+    const noFaceMsg      = $('#noFaceMsg');
+
+    let modelsLoaded = false;
+    let lastResults  = null;
+
+    /* ── Load models ── */
+    async function loadModels() {
+        modelDot.className = 'dot pulse';
+        const steps = [
+            { name: 'TinyFaceDetector', fn: () => faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL) },
+            { name: 'FaceLandmark68',   fn: () => faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL) },
+            { name: 'FaceExpression',   fn: () => faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL) },
+            { name: 'AgeGenderNet',     fn: () => faceapi.nets.ageGenderNet.loadFromUri(MODEL_URL) },
+        ];
+        try {
+            for (const s of steps) {
+                modelText.textContent = `⏳ 加载中 · ${s.name}…`;
+                await s.fn();
+            }
+            modelsLoaded = true;
+            modelDot.className = 'dot ready';
+            modelText.textContent = '✅ AI 模型就绪';
+
+            if (uploadArea.classList.contains('has-image') && previewImg.src) {
+                await runDetection();
+            }
+        } catch (err) {
+            modelDot.className = 'dot error';
+            modelText.textContent = '❌ 模型加载失败，请刷新页面重试';
+            console.error(err);
+        }
+    }
+    loadModels();
+
+    /* ── Canvas sizing ── */
+    function sizeCanvas() {
+        const w = previewImg.clientWidth  || previewImg.naturalWidth;
+        const h = previewImg.clientHeight || (w / (previewImg.naturalWidth / previewImg.naturalHeight || 1));
+        overlayCanvas.width  = w;
+        overlayCanvas.height = h;
+    }
+
+    /* ── Clear ── */
+    function clearAll() {
+        resultsPanel.classList.remove('visible');
+        resultsGrid.innerHTML = '';
+        noFaceMsg.classList.remove('visible');
+        detectStatus.textContent = '';
+        resultCount.textContent = '0 张人脸';
+        lastResults = null;
+        const ctx = overlayCanvas.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    }
+
+    /* ── Handle file ── */
+    function handleFile(file) {
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+            detectStatus.textContent = '⚠️ 不支持的格式';
+            return;
+        }
+        clearAll();
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            previewImg.onload = async function() {
+                sizeCanvas();
+                if (modelsLoaded) await runDetection();
+                else detectStatus.textContent = '⏳ 模型加载中，就绪后自动检测';
+            };
+            previewImg.src = e.target.result;
+            uploadArea.classList.add('has-image');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    /* ── Detection ── */
+    async function runDetection() {
+        if (!modelsLoaded || !previewImg.src) return;
+        sizeCanvas();
+        detectStatus.innerHTML = '🔍 <span style="color:#94a3b8;">检测中…</span>';
+        try {
+            const results = await faceapi
+                .detectAllFaces(previewImg, DETECT_OPTIONS)
+                .withFaceLandmarks()
+                .withFaceExpressions()
+                .withAgeAndGender();
+            lastResults = results;
+            drawResults(results);
+            showCards(results);
+        } catch (err) {
+            detectStatus.textContent = '❌ ' + err.message;
+        }
+    }
+
+    /* ── Draw ── */
+    function drawResults(results) {
+        const ctx = overlayCanvas.getContext('2d');
+        ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+        if (!results || results.length === 0) {
+            detectStatus.innerHTML = '<span style="color:#94a3b8;">😕 未检测到人脸</span>';
+            return;
+        }
+
+        const nw = previewImg.naturalWidth, nh = previewImg.naturalHeight;
+        const sx = overlayCanvas.width / nw, sy = overlayCanvas.height / nh;
+        const base = Math.min(overlayCanvas.width, overlayCanvas.height);
+        const fontSize  = Math.max(12, Math.min(19, base / 36));
+        const lnW       = Math.max(2, Math.min(4.5, base / 190));
+
+        results.forEach((res, i) => {
+            const c = COLORS[i % COLORS.length];
+            const b = res.detection.box;
+            const x = b.x * sx, y = b.y * sy, w = b.w * sx, h = b.h * sy;
+
+            /* glow & box */
+            ctx.shadowColor = c + '44';
+            ctx.shadowBlur = 10;
+            ctx.strokeStyle = c;
+            ctx.lineWidth = lnW;
+            ctx.setLineDash([]);
+            ctx.strokeRect(x, y, w, h);
+            ctx.shadowBlur = 0;
+
+            /* corners */
+            const cl = Math.min(20, w * 0.14);
+            ctx.lineWidth = lnW * 0.7;
+            [[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]].forEach(([cx,cy,dx,dy]) => {
+                ctx.beginPath();
+                ctx.moveTo(cx, cy + dy*cl);
+                ctx.lineTo(cx, cy);
+                ctx.lineTo(cx + dx*cl, cy);
+                ctx.stroke();
+            });
+
+            /* label */
+            const conf = (res.detection.score * 100).toFixed(1);
+            const g = res.gender === 'male' ? '👨 男' : '👩 女';
+            const gp = (res.genderProbability * 100).toFixed(0);
+            const age = Math.round(res.age);
+            let te = 'neutral', tv = 0;
+            EXPR_ORDER.forEach(k => { if ((res.expressions[k]||0) > tv) { tv = res.expressions[k]; te = k; } });
+            const expr = EXPR_EMOJI[te] || '😐 中性';
+            const ep = (tv * 100).toFixed(0);
+
+            const lines = [`#${i+1}  ${conf}%`, `${g} ${gp}% · ${age}岁`, `${expr} ${ep}%`];
+            ctx.font = `600 ${fontSize}px Inter,-apple-system,sans-serif`;
+            const lh = fontSize * 1.35;
+            const mw = Math.max(...lines.map(l => ctx.measureText(l).width));
+            const px = 9, py = 6;
+            const lw2 = mw + px*2, lh2 = lines.length * lh + py*2;
+            let ly = y - lh2 - 5;
+            if (ly < 4) ly = y + 4;
+
+            ctx.fillStyle = c + 'DD';
+            roundRect(ctx, x, ly, lw2, lh2, 6);
+            ctx.fill();
+            ctx.fillStyle = '#fff';
+            ctx.textBaseline = 'top';
+            lines.forEach((l, idx) => ctx.fillText(l, x + px, ly + py + idx * lh));
+        });
+
+        detectStatus.innerHTML = `✅ 检测到 <span class="highlight">${results.length}</span> 张人脸`;
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x+r, y); ctx.lineTo(x+w-r, y);
+        ctx.quadraticCurveTo(x+w, y, x+w, y+r);
+        ctx.lineTo(x+w, y+h-r); ctx.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
+        ctx.lineTo(x+r, y+h); ctx.quadraticCurveTo(x, y+h, x, y+h-r);
+        ctx.lineTo(x, y+r); ctx.quadraticCurveTo(x, y, x+r, y);
+        ctx.closePath();
+    }
+
+    /* ── Cards ── */
+    function showCards(results) {
+        resultsGrid.innerHTML = '';
+        noFaceMsg.classList.remove('visible');
+        if (!results || results.length === 0) {
+            noFaceMsg.classList.add('visible');
+            resultsPanel.classList.add('visible');
+            resultCount.textContent = '0 张人脸';
+            return;
+        }
+        resultCount.textContent = `${results.length} 张人脸`;
+        results.forEach((res, i) => {
+            const c = COLORS[i % COLORS.length];
+            const conf = (res.detection.score * 100).toFixed(1);
+            const g = res.gender === 'male' ? '男' : '女';
+            const gp = (res.genderProbability * 100).toFixed(0);
+            const age = Math.round(res.age);
+            let te = 'neutral', tv = 0;
+            EXPR_ORDER.forEach(k => { if ((res.expressions[k]||0) > tv) { tv = res.expressions[k]; te = k; } });
+            const expr = EXPR_EMOJI[te] || '😐 中性';
+            const ep = (tv * 100).toFixed(0);
+            const card = document.createElement('div');
+            card.className = 'result-card';
+            card.style.borderLeftColor = c;
+            card.innerHTML = `
+                <div class="card-header">
+                    <span class="color-dot" style="background:${c}"></span>
+                    人脸 #${i+1}
+                </div>
+                <div class="card-detail">
+                    <strong>可信度</strong> ${conf}%<br/>
+                    <strong>性别</strong> ${g}（${gp}%）<br/>
+                    <strong>年龄</strong> 约 ${age} 岁<br/>
+                    <strong>表情</strong> ${expr}（${ep}%）
+                </div>`;
+            resultsGrid.appendChild(card);
+        });
+        resultsPanel.classList.add('visible');
+    }
+
+    /* ── Events ── */
+    uploadArea.addEventListener('click', e => {
+        if (!e.target.closest('.reselect-btn')) fileInput.click();
+    });
+    fileInput.addEventListener('change', function() {
+        if (this.files?.[0]) handleFile(this.files[0]);
+    });
+    reselectBtn.addEventListener('click', e => { e.stopPropagation(); fileInput.click(); });
+
+    let dc = 0;
+    uploadArea.addEventListener('dragenter', e => { e.preventDefault(); dc++; if(dc===1) uploadArea.classList.add('dragover'); });
+    uploadArea.addEventListener('dragleave', e => { e.preventDefault(); dc--; if(dc===0) uploadArea.classList.remove('dragover'); });
+    uploadArea.addEventListener('dragover', e => e.preventDefault());
+    uploadArea.addEventListener('drop', e => {
+        e.preventDefault(); dc=0; uploadArea.classList.remove('dragover');
+        if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+    });
+
+    let rt;
+    window.addEventListener('resize', () => {
+        clearTimeout(rt);
+        rt = setTimeout(() => {
+            if (uploadArea.classList.contains('has-image') && lastResults) {
+                sizeCanvas();
+                drawResults(lastResults);
+            }
+        }, 300);
+    });
+
+    console.log('👁️ FaceRecog · v2.0');
+})();
+</script>
+</body>
+</html>
